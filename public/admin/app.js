@@ -2,6 +2,8 @@
 // 라우트: #/requests  #/requests/:id  #/products  #/products/new  #/products/:id
 //         #/institutions  #/institutions/new  #/institutions/:id
 
+import { viewProductImport } from './import.js';
+
 const API = '/admin/api';
 const app = document.getElementById('app');
 
@@ -38,6 +40,10 @@ function toast(msg, isError = false) {
   toast._t = setTimeout(() => (el.hidden = true), isError ? 5000 : 2500);
 }
 
+// 화면을 빠르게 옮길 때, 늦게 도착한 이전 화면 데이터가 새 화면을 덮어쓰지 않도록
+let routeSeq = 0;
+class StaleRoute extends Error {}
+
 class ApiError extends Error {
   constructor(status, body) {
     super(body?.error?.message || `요청 실패 (${status})`);
@@ -48,6 +54,7 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = 'GET', body } = {}) {
+  const seq = routeSeq;
   const res = await fetch(API + path, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
@@ -63,6 +70,7 @@ async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError(res.status, null);
   }
   const data = await res.json();
+  if (method === 'GET' && seq !== routeSeq) throw new StaleRoute();
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
@@ -96,12 +104,14 @@ const routes = [
   [/^#\/requests\/?$/, viewRequests],
   [/^#\/requests\/(\d+)$/, viewRequestDetail],
   [/^#\/products\/?$/, viewProducts],
+  [/^#\/products\/import$/, () => viewProductImport(app, { api, esc, toast, badge })],
   [/^#\/products\/(new|\d+)$/, viewProductForm],
   [/^#\/institutions\/?$/, viewInstitutions],
   [/^#\/institutions\/(new|\d+)$/, viewInstitutionForm],
 ];
 
 async function router() {
+  routeSeq++;
   const hash = location.hash || '#/requests';
   const [path, query = ''] = hash.split('?');
   const params = new URLSearchParams(query);
@@ -115,6 +125,7 @@ async function router() {
       try {
         await view(m[1], params);
       } catch (err) {
+        if (err instanceof StaleRoute) return;
         app.innerHTML = errorBlock(err);
       }
       window.scrollTo(0, 0);
@@ -456,6 +467,7 @@ async function viewProducts(_, params) {
         <button>검색</button>
       </form>
       <span class="spacer"></span>
+      <a class="btn" href="#/products/import">엑셀 일괄 등록</a>
       <a class="btn primary" href="#/products/new">+ 품목 등록</a>
     </div>
     <table>
