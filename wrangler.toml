@@ -1,6 +1,6 @@
 # Cloudflare Pages 프로젝트 설정
 # name 은 Pages 프로젝트 이름과 같아야 합니다.
-name = "med-donation"
+name = "yuhan-med"
 compatibility_date = "2025-06-01"
 pages_build_output_dir = "./public"
 
