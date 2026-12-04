@@ -6,7 +6,7 @@
     "dev": "wrangler pages dev",
     "db:migrate:local": "wrangler d1 migrations apply med-donation-db --local",
     "db:seed:local": "wrangler d1 execute med-donation-db --local --file=seed/seed.sql",
-    "db:reset:local": "rm -rf .wrangler/state && npm run db:migrate:local && npm run db:seed:local",
+    "db:reset:local": "node -e \"require('fs').rmSync('.wrangler/state',{recursive:true,force:true})\" && npm run db:migrate:local && npm run db:seed:local",
     "db:migrate:remote": "wrangler d1 migrations apply med-donation-db --remote",
     "deploy": "wrangler pages deploy"
   },

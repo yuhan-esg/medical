@@ -9,7 +9,9 @@ export async function onRequestGet({ params, env }) {
     env.DB.prepare('SELECT * FROM institutions WHERE id = ?').bind(id),
     // password_hash 는 절대 내려보내지 않음
     env.DB.prepare(
-      'SELECT id, login_id, phone, can_request_rx FROM users WHERE institution_id = ? ORDER BY id',
+      `SELECT id, login_id, phone, can_request_rx, is_active, must_change_password, last_login_at,
+              CASE WHEN locked_until > datetime('now') THEN 1 ELSE 0 END AS is_locked
+         FROM users WHERE institution_id = ? ORDER BY id`,
     ).bind(id),
   ]);
   const institution = inst.results[0];

@@ -323,17 +323,58 @@ function renderRequestDetail({ request: r, items, shipments, today }) {
     </form>
 
     ${
+      r.status === 'approved'
+        ? `<h2>출고 등록</h2>
+      <form id="ship-form" class="panel" novalidate>
+        <div class="grid">
+          <div class="field"><label class="req" for="tracking_no">송장번호</label>
+            <input type="text" id="tracking_no" name="tracking_no" maxlength="100" placeholder="예: CJ대한통운 123456789012"></div>
+          <div class="field"><label for="shipped_at">출고일</label>
+            <input type="date" id="shipped_at" name="shipped_at" value="${esc(today)}"></div>
+          <div class="field" style="grid-column: 1 / -1"><label for="serial_numbers">일련번호</label>
+            <textarea id="serial_numbers" name="serial_numbers" rows="5" placeholder="한 줄에 하나씩 입력"></textarea>
+            <span class="hint">의약품 일련번호 보고에 사용됩니다. 바코드 스캐너로 한 줄씩 찍어도 됩니다.</span></div>
+        </div>
+        <div class="actions"><button type="submit" class="primary">출고 등록</button></div>
+      </form>`
+        : ''
+    }
+    ${
       shipments.length
         ? `<h2>출고</h2>
-      <table><thead><tr><th>송장번호</th><th>일련번호</th><th>출고일시</th></tr></thead><tbody>
+      <table><thead><tr><th>송장번호</th><th>일련번호</th><th>출고일</th><th>수령 확인</th></tr></thead><tbody>
         ${shipments
           .map(
-            (s) => `<tr><td>${esc(s.tracking_no)}</td><td>${esc(s.serial_numbers)}</td><td>${fmtDT(s.shipped_at)}</td></tr>`,
+            (s) => `<tr><td>${esc(s.tracking_no)}</td>
+              <td style="white-space:pre-line">${esc(s.serial_numbers) || '<span class="muted">없음</span>'}</td>
+              <td>${esc(s.shipped_at)}</td>
+              <td>${r.received_at ? fmtDT(r.received_at) : '<span class="muted">대기 중</span>'}</td></tr>`,
           )
           .join('')}
       </tbody></table>`
         : ''
     }`;
+
+  const shipForm = app.querySelector('#ship-form');
+  if (shipForm) {
+    shipForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = formData(shipForm);
+      if (!body.tracking_no.trim()) return showFieldErrors(shipForm, { tracking_no: '송장번호를 입력해 주세요.' });
+      if (!confirm(`신청 #${r.id}을(를) 출고 처리합니다.\n송장번호: ${body.tracking_no}`)) return;
+      const btn = shipForm.querySelector('button');
+      btn.disabled = true;
+      try {
+        const data = await api(`/requests/${r.id}/ship`, { method: 'POST', body });
+        toast('출고 등록했습니다.');
+        renderRequestDetail({ ...data, today });
+      } catch (err) {
+        showFieldErrors(shipForm, err.details);
+        toast(err.message, true);
+        btn.disabled = false;
+      }
+    });
+  }
 
   if (!editable) return;
 
@@ -598,19 +639,48 @@ async function viewInstitutionForm(idOrNew) {
       isNew
         ? ''
         : `<h2>담당자 계정</h2>
-    <table><thead><tr><th>아이디</th><th>연락처</th><th>전문의약품 신청 권한</th></tr></thead><tbody>
+    <div id="temp-pw"></div>
+    <table><thead><tr><th>아이디</th><th>연락처</th><th>전문의약품 권한</th><th>상태</th><th>마지막 로그인</th><th></th></tr></thead><tbody>
       ${
         data.users.length
           ? data.users
               .map(
-                (u) => `<tr><td>${esc(u.login_id)}</td><td>${esc(u.phone)}</td>
-                <td>${u.can_request_rx ? badge('rx', '있음') : '<span class="muted">없음</span>'}</td></tr>`,
+                (u) => `<tr data-user="${u.id}">
+                <td>${esc(u.login_id)}</td>
+                <td>${esc(u.phone)}</td>
+                <td>${u.can_request_rx ? badge('rx', '있음') : '<span class="muted">없음</span>'}</td>
+                <td>${u.is_active ? badge('active', '사용') : badge('suspended', '중지')}
+                  ${u.is_locked ? badge('rejected', '잠김') : ''}
+                  ${u.must_change_password ? badge('submitted', '임시 비밀번호') : ''}</td>
+                <td>${u.last_login_at ? fmtDT(u.last_login_at) : '<span class="muted">없음</span>'}</td>
+                <td style="white-space:nowrap">
+                  <button type="button" data-act="rx">${u.can_request_rx ? '전문 권한 끄기' : '전문 권한 켜기'}</button>
+                  <button type="button" data-act="phone">연락처</button>
+                  <button type="button" data-act="active">${u.is_active ? '사용 중지' : '다시 사용'}</button>
+                  <button type="button" data-act="reset" class="danger">임시 비밀번호</button>
+                </td></tr>`,
               )
               .join('')
-          : `<tr><td colspan="3" class="empty">등록된 담당자가 없습니다.</td></tr>`
+          : `<tr><td colspan="6" class="empty">등록된 담당자가 없습니다.</td></tr>`
       }
-    </tbody></table>`
+    </tbody></table>
+
+    <h2>담당자 추가</h2>
+    <form id="user-form" class="panel" novalidate>
+      <div class="grid">
+        <div class="field"><label class="req" for="login_id">아이디</label>
+          <input type="text" id="login_id" name="login_id" maxlength="30" autocomplete="off" placeholder="영문·숫자 4~30자"></div>
+        <div class="field"><label class="req" for="phone">연락처</label>
+          <input type="text" id="phone" name="phone" maxlength="20" placeholder="010-1234-5678"></div>
+        <div class="field check">
+          <input type="checkbox" id="can_request_rx" name="can_request_rx">
+          <label for="can_request_rx">전문의약품 신청 권한 (의사·약사)</label></div>
+      </div>
+      <div class="actions"><button type="submit" class="primary">계정 만들기</button></div>
+    </form>`
     }`;
+
+  if (!isNew) bindUserActions(idOrNew, data.users);
 
   const form = app.querySelector('#f');
   form.addEventListener('submit', async (e) => {
@@ -632,6 +702,80 @@ async function viewInstitutionForm(idOrNew) {
       showFieldErrors(form, err.details);
       toast(err.message, true);
     } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+// ---------- 담당자 계정 ----------
+function showTempPassword(loginId, pw) {
+  const box = app.querySelector('#temp-pw');
+  box.innerHTML = `
+    <div class="alert warn temp-pw">
+      <div><strong>${esc(loginId)}</strong> 임시 비밀번호: <code id="temp-pw-value">${esc(pw)}</code>
+        <button type="button" id="copy-pw">복사</button></div>
+      <div>이 비밀번호는 지금만 볼 수 있습니다. 담당자에게 전달하면, 첫 로그인 때 새 비밀번호로 바꾸게 됩니다.</div>
+    </div>`;
+  box.querySelector('#copy-pw').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(pw);
+      toast('복사했습니다.');
+    } catch {
+      toast('복사하지 못했습니다. 직접 선택해서 복사해 주세요.', true);
+    }
+  });
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function bindUserActions(institutionId, users) {
+  const reload = async (afterRender) => {
+    await viewInstitutionForm(institutionId);
+    if (afterRender) afterRender();
+  };
+
+  app.querySelectorAll('tr[data-user] button[data-act]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      const u = users.find((x) => String(x.id) === btn.closest('tr').dataset.user);
+      const body = { phone: u.phone, can_request_rx: u.can_request_rx, is_active: u.is_active };
+      try {
+        if (btn.dataset.act === 'reset') {
+          if (!confirm(`${u.login_id}의 임시 비밀번호를 새로 발급합니다.\n기존 비밀번호는 더 이상 쓸 수 없고, 로그인 중인 기기는 로그아웃됩니다.`)) return;
+          const res = await api(`/users/${u.id}/reset-password`, { method: 'POST' });
+          await reload(() => showTempPassword(u.login_id, res.temp_password));
+          return;
+        }
+        if (btn.dataset.act === 'rx') {
+          body.can_request_rx = u.can_request_rx ? 0 : 1;
+          if (body.can_request_rx && !confirm(`${u.login_id}에게 전문의약품 신청 권한을 줍니다.\n의사·약사 담당자가 맞는지 확인하셨나요?`)) return;
+        } else if (btn.dataset.act === 'active') {
+          body.is_active = u.is_active ? 0 : 1;
+          if (!body.is_active && !confirm(`${u.login_id} 계정을 사용 중지합니다. 로그인 중이면 바로 로그아웃됩니다.`)) return;
+        } else if (btn.dataset.act === 'phone') {
+          const v = prompt(`${u.login_id}의 연락처`, u.phone);
+          if (v === null) return;
+          body.phone = v;
+        }
+        await api(`/users/${u.id}`, { method: 'PUT', body });
+        toast('저장했습니다.');
+        await reload();
+      } catch (err) {
+        toast(err.message + (err.details ? '\n' + Object.values(err.details).join('\n') : ''), true);
+      }
+    }),
+  );
+
+  const userForm = app.querySelector('#user-form');
+  userForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = userForm.querySelector('button');
+    btn.disabled = true;
+    try {
+      const res = await api(`/institutions/${institutionId}/users`, { method: 'POST', body: formData(userForm) });
+      toast('계정을 만들었습니다.');
+      await reload(() => showTempPassword(res.user.login_id, res.temp_password));
+    } catch (err) {
+      showFieldErrors(userForm, err.details);
+      toast(err.message, true);
       btn.disabled = false;
     }
   });

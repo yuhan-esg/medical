@@ -1,7 +1,23 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>의약품 기부 신청</title></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>의약품 기부 신청</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
 <body>
-  <p>의약품 기부 신청 사이트 (기관용 화면은 추후 구현)</p>
+  <header class="topbar">
+    <a class="brand" href="#/products">의약품 기부 신청</a>
+    <nav id="nav" hidden>
+      <a href="#/products" data-nav="products">품목 신청</a>
+      <a href="#/requests" data-nav="requests">신청 내역</a>
+    </nav>
+    <div class="who" id="who" hidden></div>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/assets/user.js"></script>
 </body>
 </html>

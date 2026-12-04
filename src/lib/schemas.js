@@ -35,3 +35,36 @@ export function duplicateBizNo(e) {
   }
   return e;
 }
+
+export function validateUser(body, { requireLoginId }) {
+  const v = new Validator(body);
+  if (requireLoginId) {
+    const id = typeof body.login_id === 'string' ? body.login_id.trim() : '';
+    if (!/^[A-Za-z0-9_.-]{4,30}$/.test(id)) {
+      v.errors.login_id = '아이디는 영문·숫자·_ . - 로 4~30자여야 합니다.';
+    } else {
+      v.out.login_id = id;
+    }
+  }
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const digits = phone.replace(/\D/g, '');
+  if (!/^[0-9+\-() ]+$/.test(phone) || digits.length < 9 || digits.length > 13) {
+    v.errors.phone = '연락처를 확인해 주세요. (예: 010-1234-5678)';
+  } else {
+    v.out.phone = phone;
+  }
+  v.bool01('can_request_rx', { fallback: 0 });
+  v.bool01('is_active', { fallback: 1 });
+  return v.done();
+}
+
+/** login_id UNIQUE 위반을 409로 변환 */
+export function duplicateLoginId(e) {
+  const msg = String(e?.message);
+  if (/UNIQUE/i.test(msg) && /login_id/i.test(msg)) {
+    return new HttpError(409, 'DUPLICATE_LOGIN_ID', '이미 사용 중인 아이디입니다.', {
+      login_id: '이미 사용 중인 아이디입니다.',
+    });
+  }
+  return e;
+}

@@ -1,4 +1,4 @@
-# 의약품 기부 신청 — 관리자 화면
+# 의약품 기부 신청 사이트 (기관용 + 관리자)
 
 Cloudflare Pages + Pages Functions + D1. 프레임워크 없이 정적 HTML/JS와 Functions만 씁니다.
 
@@ -8,16 +8,24 @@ Cloudflare Pages + Pages Functions + D1. 프레임워크 없이 정적 HTML/JS�
 migrations/
   0001_init.sql            제공된 스키마 그대로
   0002_admin_support.sql   반려사유·처리자 컬럼, 인덱스, 재고/상태 보호 트리거
+  0003_applicant_site.sql  담당자 로그인(세션·잠금), 수령 확인, 출고 1건 제한
 seed/seed.sql              로컬 테스트용 샘플 데이터
 public/                    정적 파일 (pages_build_output_dir)
-  _routes.json             /admin, /admin/* 만 Functions를 거침
-  admin/index.html, app.js, style.css
+  _routes.json             /admin, /admin/*, /api/* 만 Functions를 거침
+  index.html               기관용 화면 (/)
+  assets/user.js           기관용 화면 스크립트
+  assets/style.css         공용 스타일
+  admin/index.html, app.js 관리자 화면 (/admin)
 functions/admin/
   _middleware.js           Cloudflare Access JWT 검증 (화면 + API 모두)
   api/_middleware.js       JSON 오류 처리, 교차 출처 쓰기 차단
   api/products/            GET 목록 · POST 등록 · GET/PUT /:id
   api/institutions/        GET 목록 · POST 등록 · GET/PUT /:id
-  api/requests/            GET 목록 · GET /:id · POST /:id/approve · POST /:id/reject
+  api/requests/            GET 목록 · GET /:id · POST /:id/approve · /reject · /ship
+  api/institutions/:id/users  POST 담당자 계정 생성 (임시 비밀번호 반환)
+  api/users/:id            PUT 연락처·전문 권한·사용 여부 · POST /:id/reset-password
+functions/api/             기관용 API (세션 쿠키 로그인)
+  login · logout · me · password · products · requests (목록/신청/상세/수령)
 src/lib/                   공용 코드 (검증, HTTP, Access, 신청 조회)
 ```
 
@@ -33,7 +41,13 @@ npm run db:seed:local                   # 샘플 데이터 (선택)
 npm run dev                             # = wrangler pages dev
 ```
 
-브라우저에서 http://localhost:8788/admin/ 을 엽니다.
+- 관리자: http://localhost:8788/admin/
+- 기관용: http://localhost:8788/
+
+샘플 담당자(`hope_doctor`, `love_staff`)는 비밀번호가 없는 상태입니다.
+관리자 화면 → 기관 → 담당자 목록에서 **임시 비밀번호**를 눌러 발급받은 뒤 기관용 화면에서 로그인하세요.
+
+마이그레이션을 실행할 때 `continue?` 질문이 나오면, 질문이 화면에 다 나온 뒤 `y`를 누르세요.
 `--local` D1은 `.wrangler/state`에 저장됩니다. 초기화하려면 `npm run db:reset:local`을 실행하세요.
 
 ## 배포
@@ -53,6 +67,9 @@ npm run dev                             # = wrangler pages dev
    이때 빌드 명령은 비워 두고, 출력 디렉터리는 `public`으로 지정하세요.
 
 ## Cloudflare Access 설정
+
+Access는 **`/admin`에만** 겁니다. 기관용 화면 `/`와 `/api/*`에는 걸면 안 됩니다. 기관 담당자는 자체 로그인을 씁니다.
+
 
 1. Zero Trust → Access → Applications → **Self-hosted** 애플리케이션을 추가합니다.
    - 도메인: `관리자도메인/admin` (경로 `admin`). 경로가 `/admin`이면 `/admin/*`까지 함께 보호됩니다.
@@ -76,3 +93,30 @@ Functions는 `Cf-Access-Jwt-Assertion`의 서명·aud·iss·만료를 직접 검
 - 상태 변경, 승인 수량 기록, 재고 차감은 하나의 `DB.batch()` 트랜잭션으로 처리합니다.
   두 관리자가 동시에 승인해 재고가 음수가 되거나 같은 신청을 두 번 승인하려 하면, DB 트리거가 ABORT해서 전체가 롤백됩니다.
 - 반려할 때는 사유(`admin_memo`)를 반드시 입력해야 합니다.
+
+## 기관 담당자 계정
+
+- 관리자가 기관 상세 화면에서 계정을 만들면 임시 비밀번호가 한 번만 표시됩니다. 이 비밀번호를 담당자에게 전달하세요.
+- 담당자는 첫 로그인 때 새 비밀번호(8자 이상, 영문+숫자)로 바꿔야 다른 기능을 쓸 수 있습니다.
+- 비밀번호를 잊으면 관리자가 **임시 비밀번호**를 다시 발급합니다. 잠금이 풀리고 기존 로그인은 모두 끊깁니다.
+- 로그인에 5번 연속 실패하면 15분 동안 잠깁니다. 세션은 12시간 유지됩니다(HttpOnly 쿠키).
+- 사용을 중지한 계정과 이용정지 기관의 계정은 로그인과 신청이 막힙니다.
+
+## 기관에 보이는 정보
+
+- 공개 중이고, 재고가 있고, 유효기한이 남은 품목만 보입니다.
+- 전문의약품은 `can_request_rx = 1`인 담당자에게만 보입니다.
+- **재고 수량, Lot 번호, 관리자 내부 메모는 기관에 보내지 않습니다.** 반려 사유만 기관에 보입니다.
+- 재고보다 많이 신청해도 막지 않습니다(막으면 재고 수량을 추측할 수 있음). 관리자가 승인할 때 수량을 조정합니다.
+- 기관은 같은 기관 담당자들의 신청만 볼 수 있습니다.
+
+## 처리 흐름
+
+접수(submitted) → 승인(approved, 재고 차감) 또는 반려(rejected)
+→ 출고(shipped, 관리자가 송장·일련번호 등록) → 수령(received, 기관이 수령 확인)
+
+## 무료 플랜 CPU 한도 주의
+
+비밀번호 해시(PBKDF2 10만 회)는 로그인과 비밀번호 변경 때 CPU를 꽤 씁니다.
+Workers 무료 플랜은 요청당 CPU 10ms 제한이 있어서 로그인이 가끔 실패할 수 있습니다(`Exceeded CPU` 오류).
+그런 일이 생기면 Workers Paid 플랜(월 $5)을 쓰는 것이 가장 확실합니다.
