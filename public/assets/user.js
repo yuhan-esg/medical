@@ -38,6 +38,10 @@ function toast(msg, isError = false) {
   toast._t = setTimeout(() => (el.hidden = true), isError ? 5000 : 2500);
 }
 
+// 화면을 빠르게 옮길 때, 늦게 도착한 이전 화면 데이터가 새 화면을 덮어쓰지 않도록
+let routeSeq = 0;
+class StaleRoute extends Error {}
+
 class ApiError extends Error {
   constructor(status, body) {
     super(body?.error?.message || `요청 실패 (${status})`);
@@ -48,6 +52,7 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = 'GET', body } = {}) {
+  const seq = routeSeq;
   const res = await fetch('/api' + path, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
@@ -55,6 +60,7 @@ async function api(path, { method = 'GET', body } = {}) {
     credentials: 'same-origin',
   });
   const data = (res.headers.get('content-type') || '').includes('application/json') ? await res.json() : null;
+  if (method === 'GET' && seq !== routeSeq && path !== '/me') throw new StaleRoute();
   if (!res.ok) {
     const err = new ApiError(res.status, data);
     if (err.code === 'LOGIN_REQUIRED' || err.code === 'ACCOUNT_DISABLED') {
@@ -113,6 +119,7 @@ const routes = [
 ];
 
 async function router() {
+  routeSeq++;
   const hash = location.hash || '#/products';
 
   if (!me && hash !== '#/login') {
@@ -138,6 +145,7 @@ async function router() {
       try {
         await view(m[1]);
       } catch (err) {
+        if (err instanceof StaleRoute) return;
         if (err.code !== 'LOGIN_REQUIRED' && err.code !== 'PASSWORD_CHANGE_REQUIRED') {
           app.innerHTML = `<div class="alert danger">${esc(err.message)}</div>`;
         }

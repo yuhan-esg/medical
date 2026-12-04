@@ -135,3 +135,9 @@ dl.info dd { margin: 0; }
 .cart-bar { position: sticky; bottom: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-top: 16px; box-shadow: 0 -4px 12px rgba(0,0,0,.05); }
 .cart-bar .summary { font-weight: 600; margin-bottom: 8px; }
 tr.selected td { background: #f2f7ff; }
+
+/* 엑셀 일괄 등록 */
+.import-table td, .import-table th { font-size: 13px; padding: 6px 8px; }
+.import-table tr.row-error td { background: #fff6f6; }
+.map-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+input[type=file] { font: inherit; }
