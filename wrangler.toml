@@ -12,7 +12,7 @@ migrations_dir = "migrations"
 
 [vars]
 # Cloudflare Zero Trust > Settings > Custom Pages 에 나오는 팀 도메인
-ACCESS_TEAM_DOMAIN = "your-team.cloudflareaccess.com"
+ACCESS_TEAM_DOMAIN = "shrill-flower-ae4f.cloudflareaccess.com"
 # Zero Trust > Access > Applications > (이 앱) > Overview 의 "Application Audience (AUD) Tag"
-ACCESS_AUD = "replace-with-your-aud-tag"
+ACCESS_AUD = "1bab8668cf73e5990c7d58cda8654987c961cdcaed06bc68ccaae49d7b327a86"
 
