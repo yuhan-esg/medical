@@ -1,0 +1,18 @@
+# Cloudflare Pages 프로젝트 설정
+# name 은 Pages 프로젝트 이름과 같아야 합니다.
+name = "med-donation"
+compatibility_date = "2025-06-01"
+pages_build_output_dir = "./public"
+
+[[d1_databases]]
+binding = "DB"                         # Functions 에서 env.DB 로 사용
+database_name = "med-donation-db"
+database_id = "00000000-0000-0000-0000-000000000000"  # `wrangler d1 create` 결과로 교체
+migrations_dir = "migrations"
+
+[vars]
+# Cloudflare Zero Trust > Settings > Custom Pages 에 나오는 팀 도메인
+ACCESS_TEAM_DOMAIN = "your-team.cloudflareaccess.com"
+# Zero Trust > Access > Applications > (이 앱) > Overview 의 "Application Audience (AUD) Tag"
+ACCESS_AUD = "replace-with-your-aud-tag"
+
