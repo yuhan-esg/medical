@@ -7,7 +7,7 @@ pages_build_output_dir = "./public"
 [[d1_databases]]
 binding = "DB"                         # Functions 에서 env.DB 로 사용
 database_name = "med-donation-db"
-database_id = "00000000-0000-0000-0000-000000000000"  # `wrangler d1 create` 결과로 교체
+database_id = "51fbca57-2581-4143-bb6d-847c49ccc9d3"  # `wrangler d1 create` 결과로 교체
 migrations_dir = "migrations"
 
 [vars]
